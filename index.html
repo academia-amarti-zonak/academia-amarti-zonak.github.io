@@ -11,7 +11,7 @@
   color-scheme: light;
   --bg:#EDE6D3; --ink:#241F18; --soft:#6B6152; --faint:#948A78;
   --card:#FBF6E9; --line:rgba(36,31,24,.14); --shadow:rgba(36,31,24,.10);
-  --rail:#1C1F1B; --rail-ink:#F2EDE0;
+  --rail:#F7B718; --rail-ink:#241F18; --rail-soft:#4A3A12; --rail-eyebrow:#7A2531; /* PANTONE 14-0957 TCX Spectra Yellow */
   --accent:#7A2531; --accent-ink:#FBF6E9; --gold:#A8791F;
   --good:#3F7A45; --good-bg:rgba(63,122,69,.13); --bad:#A23E2E; --bad-bg:rgba(162,62,46,.13);
   --warn:#9A6A00; --warn-bg:rgba(201,138,0,.14);
@@ -25,7 +25,7 @@
     color-scheme: dark;
     --bg:#15170F; --ink:#F2EDE0; --soft:#C7BEAA; --faint:#8C8570;
     --card:#24281F; --line:rgba(242,237,224,.12); --shadow:rgba(0,0,0,.35);
-    --rail:#0F110D; --accent:#D98A96; --accent-ink:#241017; --gold:#D9AF57;
+    --accent:#D98A96; --accent-ink:#241017; --gold:#D9AF57;
     --good:#74B67A; --good-bg:rgba(116,182,122,.15); --bad:#E08872; --bad-bg:rgba(224,136,114,.15);
     --warn:#E0B550; --warn-bg:rgba(224,181,80,.14);
     --chip:rgba(242,237,224,.08); --focus:#7FB2E0;
@@ -43,13 +43,13 @@ button{font-family:inherit}
 .shell{max-width:980px;margin:0 auto;padding:16px 16px 72px}
 
 .mast{background:var(--rail);color:var(--rail-ink);border-radius:14px;padding:20px 22px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap}
-.mast .eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);font-weight:700}
+.mast .eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rail-eyebrow);font-weight:700}
 .mast h1{font-size:clamp(24px,4.5vw,32px);color:var(--rail-ink)}
-.mast p{margin:4px 0 0;color:#C7BEAA;font-size:14px;max-width:52ch}
+.mast p{margin:4px 0 0;color:var(--rail-soft);font-size:14px;max-width:52ch}
 .mast .stat{text-align:right}
 @media (max-width:520px){.mast .stat{text-align:left}}
 .mast .stat .v{font-family:"IBM Plex Mono",monospace;font-size:26px;font-weight:600;color:var(--rail-ink)}
-.mast .stat .l{font-size:11px;color:#C7BEAA;text-transform:uppercase;letter-spacing:.08em}
+.mast .stat .l{font-size:11px;color:var(--rail-soft);text-transform:uppercase;letter-spacing:.08em}
 
 .mods{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
 @media (max-width:640px){.mods{grid-template-columns:repeat(2,1fr)}}
