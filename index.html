@@ -509,7 +509,9 @@ BAR.gens=function(){
     alergeno:function(){ var keys=QUIZ_AL.filter(function(a){ return CK.some(function(b){return b.al[a];}) && CK.filter(function(b){return !b.al[a];}).length>=3; }); if(!keys.length) return null; var a=pick(keys), b=weightedPick(BAR,CK.filter(function(x){return x.al[a];})), ds=shuffle(CK.filter(function(x){return !x.al[a];})).slice(0,3); return {it:b,q:"¿Cuál de estos cócteles lleva <em>"+AL[a].toLowerCase()+"</em>?",ok:b.n,opts:[b.n].concat(ds.map(function(x){return x.n;})),why:esc(b.n)+" lleva "+AL[a].toLowerCase()+". Avísale al cliente con alergia."}; }
   };
   function cnt(a){ var c={}; a.forEach(function(b){ var k=norm(b.v); c[k]=(c[k]||0)+1; }); return c; }
-  var VC=cnt(I.filter(function(b){return b.v;})), withV=I.filter(function(b){return b.v && VC[norm(b.v)]===1;});
+  // Los licores de una misma sección comparten frase de venta: la respuesta sigue siendo única, porque las
+  // opciones incorrectas siempre son frases distintas (de otras secciones o de cócteles).
+  var VC=cnt(I.filter(function(b){return b.v;})), withV=I.filter(function(b){return b.v;});
   var ckV=CK.filter(function(b){return b.v;});
   G.vende=function(){ if(withV.length<4) return null; var b=weightedPick(BAR,withV), same=withV.filter(function(x){return x!==b&&x.t===b.t;}); var pool=same.length>=3?same:withV.filter(function(x){return x!==b;});
     return sellQ(b,b.v,pool,function(x){return x.v;},"La mesa pregunta por <em>"+esc(b.n)+"</em>. ¿Cómo se lo vendes?"); };
