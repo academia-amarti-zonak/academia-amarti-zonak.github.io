@@ -239,6 +239,15 @@ function pick(a){ return a[Math.floor(Math.random()*a.length)]; }
 function norm(s){ return String(s==null?"":s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim(); }
 function num(s){ if(typeof s==="number") return Math.round(s); var d=String(s||"").replace(/[^\d]/g,""); return d?parseInt(d,10):0; }
 function uniq(a){ return Array.from(new Set(a)); }
+// Oculta el nombre del producto dentro de su propio texto de venta, para que la respuesta no se delate.
+function maskName(txt,name){ var t=String(txt||""), toks=[String(name||"")].concat(String(name||"").split(/[\s\.,\-\/()]+/).filter(function(w){return w.length>=5;}));
+  toks.forEach(function(w){ if(!w) return; t=t.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"gi"),"___"); }); return t.replace(/(___\s*)+/g,"___ ").replace(/___ ([,.;:!?])/g,"___$1").trim(); }
+// Pregunta "¿cómo lo vendes?": la opción correcta es el texto de venta del producto; las otras, textos de productos distintos.
+// Se omiten los textos que nombran su propio producto: así ninguna opción se delata.
+function namesSelf(txt,name){ return maskName(txt,name)!==String(txt||"").trim(); }
+function sellQ(it,txt,pool,txtOf,q){ if(namesSelf(txt,it.n)) return null; var ok=String(txt).trim(), seen={}; seen[norm(txt)]=1;
+  var ds=[]; shuffle(pool).forEach(function(x){ var t=txtOf(x); if(ds.length<3&&t&&!seen[norm(t)]&&!namesSelf(t,x.n)){ seen[norm(t)]=1; ds.push(String(t).trim()); } });
+  if(ds.length<3) return null; return {it:it,q:q,ok:ok,opts:[ok].concat(ds),long:true,why:"Así se vende "+esc(it.n)+": “"+esc(txt)+"”"}; }
 function isRef(r){ var v=String(r.foto_ref||r.foto_de_referencia||"").trim().toLowerCase(); return v==="sí"||v==="si"||v==="x"||v==="true"; }
 function refBadge(d){ return d.ref?'<span class="refb" title="Imagen ilustrativa de internet (Wikimedia Commons), no es la foto del plato de Amarti">Foto de referencia</span>':""; }
 function isUrl(s){ return /^https:\/\//i.test(String(s||"").trim()); }
@@ -344,9 +353,13 @@ CARTA.gens=function(){
     cualAl:function(){ var pool=KNOWN.filter(function(x){ return QUIZ_AL.some(function(a){return hasS(x,a);}) && QUIZ_AL.filter(function(a){return !has(x,a);}).length>=3; }); if(!pool.length) return null; var d=weightedPick(CARTA,pool), a=pick(QUIZ_AL.filter(function(k){return hasS(d,k);})), ds=shuffle(QUIZ_AL.filter(function(k){return !has(d,k);})).slice(0,3); return {it:d,q:"¿Cuál de estos alérgenos tiene <em>"+esc(d.n)+"</em>?",ok:AL[a],opts:[AL[a]].concat(ds.map(function(k){return AL[k];})),why:esc(d.n)+" tiene "+Object.keys(d.al).map(function(k){return AL[k].toLowerCase();}).join(", ")+"."}; },
     apto:function(){ var a=pick(QUIZ_AL), free=KNOWN.filter(function(d){return !has(d,a);}), w=KNOWN.filter(function(d){return hasS(d,a);}); if(!free.length||w.length<3) return null; var d=weightedPick(CARTA,free), ds=shuffle(w).slice(0,3); return {it:d,q:"Un cliente es alérgico a <em>"+AL[a].toLowerCase()+"</em>. ¿Cuál de estos platos NO lo tiene según la receta?",ok:d.n,opts:[d.n].concat(ds.map(function(x){return x.n;})),why:esc(d.n)+" no lleva "+AL[a].toLowerCase()+" en su receta. Igual confirma con cocina."}; }
   };
-  return {G:G, list:["descr","descr","foto","seccion","precio","contiene","contiene","cualAl","cualAl","apto"]};
+  var withV=D.filter(function(d){return d.v&&d.v.f;}), withU=D.filter(function(d){return d.v&&d.v.u;});
+  G.vende=function(){ if(withV.length<4) return null; var d=weightedPick(CARTA,withV), same=withV.filter(function(x){return x!==d&&x.sec===d.sec;}); var pool=same.length>=3?same:withV.filter(function(x){return x!==d;});
+    return sellQ(d,d.v.f,pool,function(x){return x.v.f;},"La mesa pregunta por <em>"+esc(d.n)+"</em>. ¿Cómo se lo vendes?"); };
+  G.ofrece=function(){ if(withU.length<4) return null; var d=weightedPick(CARTA,withU), pool=withU.filter(function(x){return x.sec!==d.sec;}); var q=sellQ(d,d.v.u,pool,function(x){return x.v.u;},"La mesa pidió <em>"+esc(d.n)+"</em>. ¿Qué le ofreces además?"); if(q) q.why=esc(d.n)+": “"+esc(d.v.u)+"”"; return q; };
+  return {G:G, list:["descr","descr","foto","seccion","precio","contiene","contiene","cualAl","cualAl","apto","vende","vende","vende","ofrece","ofrece"]};
 };
-CARTA.retoIntro="Reconoce platos por su descripción y su foto, sus secciones, precios y alérgenos.";
+CARTA.retoIntro="Reconoce platos por su descripción y su foto, sus secciones, precios y alérgenos, y practica cómo venderlos y qué ofrecer además.";
 
 // ================= MÓDULO: VINOS =================
 var VINOS={key:"vinos", name:"Vinos Zona K", short:"Vinos", unit:"vinos", color:"var(--m-vinos)",
@@ -360,7 +373,7 @@ var TC={Tinto:"var(--t-tinto)",Blanco:"var(--t-blanco)",Rosado:"var(--t-rosado)"
 var CAT_ORDER=["Vinos por Copa","Espumantes","Vinos Blancos - Viejo Mundo","Vinos Blancos - Nuevo Mundo","Vinos Rosados","Vinos Tintos - Viejo Mundo","Vinos Tintos - Nuevo Mundo","Vinos por Media Botella","Otros"];
 function parseVino(r){
   var w={c:String(r.codigo).trim(), n:String(r.nombre||"").trim(), sec:String(r.categoria||"Otros").trim()||"Otros", o:String(r.origen||"").trim(), b:String(r.bodega||"").trim(), u:String(r.cepa||"").trim(), p:num(r.precio),
-         t:String(r.nota||"").trim(), f:String(r.fuente||"").trim(), l:isUrl(r.url)||/^http:\/\//i.test(String(r.url||""))?String(r.url).trim():"", foto:String(r.foto||"").trim()};
+         t:String(r.nota||"").trim(), v:String(r.como_venderlo||"").trim(), f:String(r.fuente||"").trim(), l:isUrl(r.url)||/^http:\/\//i.test(String(r.url||""))?String(r.url).trim():"", foto:String(r.foto||"").trim()};
   var k=w.sec, u=w.u, n=w.n.toLowerCase(), y=String(r.tipo||"").trim();
   if(TIPOS.indexOf(y)<0){
     if(k==="Espumantes") y="Espumante"; else if(k.indexOf("Blancos")>=0) y="Blanco"; else if(k.indexOf("Tintos")>=0) y="Tinto"; else if(k==="Vinos Rosados") y="Rosado";
@@ -409,9 +422,15 @@ VINOS.gens=function(){
     foto:function(){ var pool=W.filter(function(x){return x.pu&&x.src;}); if(pool.length<4) return null; var w=weightedPick(VINOS,pool); var ds=shuffle(W.filter(function(x){ return x.y===w.y && x.n!==w.n && x.b!==w.b; })).slice(0,3); if(ds.length<3) ds=shuffle(W.filter(function(x){return x.n!==w.n;})).slice(0,3); return {it:w,img:VINOS.photo(w),q:"¿Qué vino es esta botella?",ok:w.n,opts:[w.n].concat(ds.map(function(x){return x.n;})),why:"Es "+esc(w.n)+" ("+esc(w.b)+", "+esc(w.o)+")."}; },
     masCaro:function(){ if(bottles.length<2) return null; var a,b,t=0; do{ a=weightedPick(VINOS,bottles); b=pick(bottles); t++; } while(t<50&&(a.n===b.n||Math.abs(a.p-b.p)/Math.max(a.p,b.p)<0.2)); var hi=a.p>b.p?a:b, lo=hi===a?b:a; return {it:a,q:"¿Cuál botella es <em>más costosa</em>?",ok:hi.n,opts:[hi.n,lo.n],why:esc(hi.n)+": "+money(hi.p)+" · "+esc(lo.n)+": "+money(lo.p)+"."}; }
   };
-  return {G:G, list:["cepa","pais","bodega","tipo","rango","foto","foto","masCaro"]};
+  function vtxt(x){ return x.v||x.t; }
+  var withV=W.filter(function(x){return vtxt(x);});
+  G.vende=function(){ if(withV.length<4) return null; var w=weightedPick(VINOS,withV), same=withV.filter(function(x){return x.y===w.y&&x.b!==w.b;}); var pool=same.length>=3?same:withV.filter(function(x){return x.n!==w.n;});
+    return sellQ(w,vtxt(w),pool,vtxt,"La mesa pregunta por <em>"+esc(w.n)+"</em>"+(w.u?" ("+esc(w.u)+")":"")+". ¿Cómo le describes la botella?"); };
+  G.queVino=function(){ if(withV.length<4) return null; var w=weightedPick(VINOS,withV); var seenN={}; seenN[norm(w.n)]=1; var ds=shuffle(withV.filter(function(x){return norm(vtxt(x))!==norm(vtxt(w));})).filter(function(x){ var k=norm(x.n); if(seenN[k]) return false; seenN[k]=1; return true; }).slice(0,3); if(ds.length<3) return null;
+    return {it:w,q:"¿De qué vino le estás hablando a la mesa?",sub:"“"+esc(maskName(vtxt(w),w.n))+"”",ok:w.n,opts:[w.n].concat(ds.map(function(x){return x.n;})),long:true,why:esc(w.n)+": “"+esc(vtxt(w))+"”"}; };
+  return {G:G, list:["cepa","pais","bodega","tipo","rango","foto","foto","masCaro","vende","vende","vende","queVino"]};
 };
-VINOS.retoIntro="Reconoce botellas, cepas, países, bodegas, tipos y precios de la carta.";
+VINOS.retoIntro="Reconoce botellas, cepas, países, bodegas, tipos y precios de la carta, y practica cómo describir cada botella a la mesa.";
 
 // ================= MÓDULO: BAR =================
 var BAR={key:"bar", name:"Coctelería y licores", short:"Bar", unit:"referencias", color:"var(--m-bar)",
@@ -477,9 +496,16 @@ BAR.gens=function(){
     dato:function(){ var pool=LQ.filter(function(b){return b.det;}); var dets=uniq(pool.map(function(b){return b.det;})); if(dets.length<3) return null; var b=weightedPick(BAR,pool); return {it:b,q:"¿Qué es cierto sobre <em>"+esc(b.n)+"</em>?",ok:b.det,opts:[b.det].concat(shuffle(dets.filter(function(x){return x!==b.det;})).slice(0,3)),why:esc(b.n)+": "+esc(b.det)}; },
     alergeno:function(){ var keys=QUIZ_AL.filter(function(a){ return CK.some(function(b){return b.al[a];}) && CK.filter(function(b){return !b.al[a];}).length>=3; }); if(!keys.length) return null; var a=pick(keys), b=weightedPick(BAR,CK.filter(function(x){return x.al[a];})), ds=shuffle(CK.filter(function(x){return !x.al[a];})).slice(0,3); return {it:b,q:"¿Cuál de estos cócteles lleva <em>"+AL[a].toLowerCase()+"</em>?",ok:b.n,opts:[b.n].concat(ds.map(function(x){return x.n;})),why:esc(b.n)+" lleva "+AL[a].toLowerCase()+". Avísale al cliente con alergia."}; }
   };
-  return {G:G, list:["queCoctel","queCoctel","ingrediente","ingrediente","base","tipoLicor","pais","precio","precio","dato","alergeno"]};
+  function cnt(a){ var c={}; a.forEach(function(b){ var k=norm(b.v); c[k]=(c[k]||0)+1; }); return c; }
+  var VC=cnt(I.filter(function(b){return b.v;})), withV=I.filter(function(b){return b.v && VC[norm(b.v)]===1;});
+  var ckV=CK.filter(function(b){return b.v;});
+  G.vende=function(){ if(withV.length<4) return null; var b=weightedPick(BAR,withV), same=withV.filter(function(x){return x!==b&&x.t===b.t;}); var pool=same.length>=3?same:withV.filter(function(x){return x!==b;});
+    return sellQ(b,b.v,pool,function(x){return x.v;},"La mesa pregunta por <em>"+esc(b.n)+"</em>. ¿Cómo se lo vendes?"); };
+  G.queVende=function(){ if(ckV.length<4) return null; var b=weightedPick(BAR,ckV); var ds=shuffle(CK.filter(function(x){return x.n!==b.n;})).slice(0,3);
+    return {it:b,q:"¿Qué cóctel estás vendiendo con estas palabras?",sub:"“"+esc(maskName(b.v,b.n))+"”",ok:b.n,opts:[b.n].concat(ds.map(function(x){return x.n;})),long:true,why:esc(b.n)+": “"+esc(b.v)+"”"}; };
+  return {G:G, list:["queCoctel","queCoctel","ingrediente","ingrediente","base","tipoLicor","pais","precio","precio","dato","alergeno","vende","vende","vende","queVende","queVende"]};
 };
-BAR.retoIntro="Reconoce cócteles por sus ingredientes, su base y su precio, y los licores por tipo, país y precio.";
+BAR.retoIntro="Reconoce cócteles por sus ingredientes, su base y su precio, y los licores por tipo, país y precio, y practica cómo venderlos.";
 
 var MODS={carta:CARTA, vinos:VINOS, bar:BAR};
 var MOD_ORDER=["carta","vinos","bar"];
@@ -607,12 +633,13 @@ function drawCard(M){
 
 // ================= reto =================
 var R=null, TPQ=25, timerId=null;
+function qTime(q){ return q.long?40:TPQ; }
 function stopTimer(){ if(timerId){ clearInterval(timerId); timerId=null; } }
 function makeQ(M){ var q=null, n=0; while(!q && n<60){ q=M.gen.G[pick(M.gen.list)](); n++; } if(!q) return null; q.opts=q.keep?q.opts:shuffle(uniq(q.opts)); return q; }
 function retoHome(M){
   stopTimer(); var s=sm(M);
   $("main").innerHTML='<div class="card" style="text-align:center;padding:30px 20px"><h2 style="font-size:26px;margin-bottom:8px">Reto de 10 preguntas · '+esc(M.short)+'</h2>'
-   +'<p class="muted" style="max-width:46ch;margin:0 auto 18px">'+esc(M.retoIntro)+' Tienes '+TPQ+' segundos por pregunta; rápido y en racha da más puntos.</p>'
+   +'<p class="muted" style="max-width:46ch;margin:0 auto 18px">'+esc(M.retoIntro)+' Tienes '+TPQ+' segundos por pregunta (40 en las de cómo vender); rápido y en racha da más puntos.</p>'
    +'<div class="row" style="justify-content:center;gap:24px;margin-bottom:20px"><div><div class="big" style="font-size:30px">'+s.best+'</div><div class="muted">Mejor puntaje</div></div><div><div class="big" style="font-size:30px">'+s.played+'</div><div class="muted">Retos jugados</div></div></div>'
    +'<button class="btn btn-p" id="reto-go" style="min-width:200px">Empezar reto</button></div>';
   $("reto-go").onclick=function(){ startReto(M); };
@@ -625,15 +652,15 @@ function drawQ(){
    +'<div style="margin-top:14px;text-align:right"><button class="btn btn-p" id="next" style="display:none">'+(R.i<n-1?"Siguiente":"Ver resultado")+'</button></div></div>';
   q.opts.forEach(function(o){ var b=document.createElement("button"); b.className="opt"; b.textContent=o; b.onclick=function(){ answer(o); }; $("opts").appendChild(b); });
   $("next").onclick=function(){ R.i++; if(R.i<R.qs.length) drawQ(); else endReto(); };
-  var t0=Date.now(); q.t0=t0; stopTimer();
-  timerId=setInterval(function(){ var left=TPQ-(Date.now()-t0)/1000, bar=$("tbar"); if(!bar){ stopTimer(); return; } bar.style.width=Math.max(0,left/TPQ*100)+"%"; if(left<=0) answer(null); },100);
+  var t0=Date.now(), lim=qTime(q); q.t0=t0; stopTimer();
+  timerId=setInterval(function(){ var left=lim-(Date.now()-t0)/1000, bar=$("tbar"); if(!bar){ stopTimer(); return; } bar.style.width=Math.max(0,left/lim*100)+"%"; if(left<=0) answer(null); },100);
 }
 function answer(o){
   stopTimer(); var q=R.qs[R.i]; if(q.done) return; q.done=true;
   var right=o===q.ok, M=R.M, sq=sm(M); if(!sq.rq||typeof sq.rq!=="object") sq.rq={ok:0,tot:0}; sq.rq.tot++; if(right) sq.rq.ok++;
   document.querySelectorAll("#opts .opt").forEach(function(b){ b.disabled=true; if(b.textContent===q.ok) b.classList.add("ok"); else if(b.textContent===o) b.classList.add("ko"); });
   var fb=$("fb");
-  if(right){ R.ok++; R.streak++; var gain=100+Math.round(Math.max(0,TPQ-(Date.now()-q.t0)/1000)*4)+(R.streak>1?(R.streak-1)*20:0); R.pts+=gain; var counted=hit(M,q.it); fb.className="feedback show ok"; fb.innerHTML="<strong>¡Correcto! +"+gain+"</strong> · "+q.why+(counted?"":' <span class="muted">(Este ya sumó dominio hoy; el siguiente punto cuenta desde mañana).</span>'); }
+  if(right){ R.ok++; R.streak++; var gain=100+Math.round(Math.max(0,qTime(q)-(Date.now()-q.t0)/1000)*4)+(R.streak>1?(R.streak-1)*20:0); R.pts+=gain; var counted=hit(M,q.it); fb.className="feedback show ok"; fb.innerHTML="<strong>¡Correcto! +"+gain+"</strong> · "+q.why+(counted?"":' <span class="muted">(Este ya sumó dominio hoy; el siguiente punto cuenta desde mañana).</span>'); }
   else { R.streak=0; miss(M,q.it); fb.className="feedback show ko"; fb.innerHTML="<strong>"+(o===null?"Se acabó el tiempo.":"No es esa.")+"</strong> "+q.why; }
   R.log.push({q:q,right:right}); $("next").style.display="inline-block"; $("next").focus(); updateMast();
 }
