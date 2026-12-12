@@ -252,18 +252,22 @@ var QUIZ_AL=["gluten","lacteos","huevo","pescado","crustaceos","moluscos","fruto
 
 // ================= estado =================
 var KEY="academia_amarti_v1";
-function blankMod(k){ var o={box:{},best:0,played:0}; if(k==="carta"){o.alq={ok:0,tot:0};o.vd={ok:0,tot:0};} if(k==="vinos") o.mar={ok:0,tot:0}; if(k==="bar") o.sug={ok:0,tot:0}; return o; }
+function blankMod(k){ var o={box:{},last:{},best:0,played:0,rq:{ok:0,tot:0}}; if(k==="carta"){o.alq={ok:0,tot:0};o.vd={ok:0,tot:0};} if(k==="vinos") o.mar={ok:0,tot:0}; if(k==="bar") o.sug={ok:0,tot:0}; return o; }
 function blankState(){ return {mods:{carta:blankMod("carta"),vinos:blankMod("vinos"),bar:blankMod("bar")},upd:0}; }
 var ST=blankState();
 try{ var raw=localStorage.getItem(KEY); if(raw){ var o=JSON.parse(raw); if(o&&o.mods){ ["carta","vinos","bar"].forEach(function(k){ if(o.mods[k]) for(var x in o.mods[k]) ST.mods[k][x]=o.mods[k][x]; }); ST.upd=o.upd||0; } } }catch(e){}
 function save(){ ST.upd=Date.now(); try{ localStorage.setItem(KEY,JSON.stringify(ST)); }catch(e){} scheduleSync(); }
 function sm(M){ return ST.mods[M.key]; }
 function box(M,it){ return sm(M).box[it.c]||0; }
-function hit(M,it){ sm(M).box[it.c]=Math.min(3,box(M,it)+1); save(); }
+// Un acierto suma como máximo 1 punto por elemento al día; las tarjetas no suman (solo retos y ejercicios).
+function today(){ var d=new Date(); return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2); }
+function lastDay(M,it){ var s=sm(M); if(!s.last||typeof s.last!=="object") s.last={}; return s.last[it.c]||""; }
+function hitToday(M,it){ return lastDay(M,it)===today(); }
+function hit(M,it){ if(hitToday(M,it)){ save(); return false; } sm(M).box[it.c]=Math.min(3,box(M,it)+1); sm(M).last[it.c]=today(); save(); return true; }
 function miss(M,it){ sm(M).box[it.c]=0; save(); }
 function mastered(M,it){ return box(M,it)>=3; }
 function stars(M,it){ var b=box(M,it); return "●".repeat(b)+"○".repeat(3-b); }
-function weightedPick(M,pool){ var tot=0, ws=pool.map(function(it){ var x=[6,4,2,1][box(M,it)]; tot+=x; return x; }); var r=Math.random()*tot; for(var i=0;i<pool.length;i++){ r-=ws[i]; if(r<=0) return pool[i]; } return pool[pool.length-1]; }
+function weightedPick(M,pool){ var tot=0, ws=pool.map(function(it){ var x=[6,4,2,1][box(M,it)]*(hitToday(M,it)?0.25:1); tot+=x; return x; }); var r=Math.random()*tot; for(var i=0;i<pool.length;i++){ r-=ws[i]; if(r<=0) return pool[i]; } return pool[pool.length-1]; }
 function pct(M){ if(!M.items.length) return 0; return Math.round(M.items.filter(function(it){return mastered(M,it);}).length/M.items.length*100); }
 function acc(o){ return o&&o.tot?Math.round(o.ok/o.tot*100)+"%":"—"; }
 
@@ -571,12 +575,12 @@ var FC={deck:[],i:0,cur:null};
 function renderCards(M){
   $("main").innerHTML='<div class="card row" style="justify-content:space-between"><div class="row"><label for="fc-cat" class="muted">Practicar:</label><select id="fc-cat"><option value="">Todo el módulo</option><option value="__weak">Solo lo que no domino</option>'+M.secs.map(function(s){return '<option>'+esc(s)+'</option>';}).join("")+'</select></div><span class="muted mono" id="fc-pos"></span></div>'
    +'<div class="flip-wrap"><div class="flip" id="fc" tabindex="0" aria-label="Tarjeta, toca para voltear"><div class="face front" id="fc-front"></div><div class="face back" id="fc-back"></div></div>'
-   +'<div class="fc-actions"><button class="btn btn-bad" id="fc-no">Repasar otra vez</button><button class="btn btn-good" id="fc-yes">¡Me lo sé!</button></div><p class="muted" style="text-align:center;margin-top:12px">'+esc(M.fcHelp)+' Lo que fallas vuelve a salir más seguido.</p></div>';
+   +'<div class="fc-actions"><button class="btn btn-bad" id="fc-no">Repasar otra vez</button><button class="btn btn-good" id="fc-yes">¡Me lo sé!</button></div><p class="muted" style="text-align:center;margin-top:12px">'+esc(M.fcHelp)+' Lo que marcas para repasar vuelve a salir. Las tarjetas son para estudiar: los puntos de dominio se ganan en el reto y los ejercicios.</p></div>';
   $("fc-cat").onchange=function(){ buildDeck(M); };
   $("fc").onclick=function(){ $("fc").classList.toggle("turned"); };
   $("fc").onkeydown=function(e){ if(e.key===" "||e.key==="Enter"){ e.preventDefault(); $("fc").classList.toggle("turned"); } };
-  $("fc-yes").onclick=function(){ if(FC.cur){ hit(M,FC.cur); FC.i++; updateMast(); drawCard(M); } };
-  $("fc-no").onclick=function(){ if(FC.cur){ miss(M,FC.cur); FC.deck.splice(Math.min(FC.deck.length,FC.i+4),0,FC.cur); FC.i++; updateMast(); drawCard(M); } };
+  $("fc-yes").onclick=function(){ if(FC.cur){ FC.i++; updateMast(); drawCard(M); } };
+  $("fc-no").onclick=function(){ if(FC.cur){ FC.deck.splice(Math.min(FC.deck.length,FC.i+4),0,FC.cur); FC.i++; updateMast(); drawCard(M); } };
   buildDeck(M);
 }
 function buildDeck(M){
@@ -626,10 +630,10 @@ function drawQ(){
 }
 function answer(o){
   stopTimer(); var q=R.qs[R.i]; if(q.done) return; q.done=true;
-  var right=o===q.ok, M=R.M;
+  var right=o===q.ok, M=R.M, sq=sm(M); if(!sq.rq||typeof sq.rq!=="object") sq.rq={ok:0,tot:0}; sq.rq.tot++; if(right) sq.rq.ok++;
   document.querySelectorAll("#opts .opt").forEach(function(b){ b.disabled=true; if(b.textContent===q.ok) b.classList.add("ok"); else if(b.textContent===o) b.classList.add("ko"); });
   var fb=$("fb");
-  if(right){ R.ok++; R.streak++; var gain=100+Math.round(Math.max(0,TPQ-(Date.now()-q.t0)/1000)*4)+(R.streak>1?(R.streak-1)*20:0); R.pts+=gain; hit(M,q.it); fb.className="feedback show ok"; fb.innerHTML="<strong>¡Correcto! +"+gain+"</strong> · "+q.why; }
+  if(right){ R.ok++; R.streak++; var gain=100+Math.round(Math.max(0,TPQ-(Date.now()-q.t0)/1000)*4)+(R.streak>1?(R.streak-1)*20:0); R.pts+=gain; var counted=hit(M,q.it); fb.className="feedback show ok"; fb.innerHTML="<strong>¡Correcto! +"+gain+"</strong> · "+q.why+(counted?"":' <span class="muted">(Este ya sumó dominio hoy; el siguiente punto cuenta desde mañana).</span>'); }
   else { R.streak=0; miss(M,q.it); fb.className="feedback show ko"; fb.innerHTML="<strong>"+(o===null?"Se acabó el tiempo.":"No es esa.")+"</strong> "+q.why; }
   R.log.push({q:q,right:right}); $("next").style.display="inline-block"; $("next").focus(); updateMast();
 }
@@ -825,7 +829,7 @@ function renderProgress(){
   h+=[["Dominio total",totalPct()+"%"],["Dominados",dom+" / "+tot],["Retos jugados",retos],["Mejor reto",best]].map(function(t){return '<div class="tile"><div class="l">'+t[0]+'</div><div class="v">'+t[1]+'</div></div>';}).join("")+'</div>';
   MOD_ORDER.forEach(function(k){
     var M=MODS[k], s=ST.mods[k], d=M.items.filter(function(it){return mastered(M,it);}).length;
-    var extra=k==="carta"?[["Mesa con alergia",acc(s.alq)],["Vende el plato",acc(s.vd)]]:k==="vinos"?[["Maridaje",acc(s.mar)]]:[["Sugerir cóctel",acc(s.sug)]];
+    var extra=[["Aciertos en retos",acc(s.rq)]].concat(k==="carta"?[["Mesa con alergia",acc(s.alq)],["Vende el plato",acc(s.vd)]]:k==="vinos"?[["Maridaje",acc(s.mar)]]:[["Sugerir cóctel",acc(s.sug)]]);
     h+='<div class="card pmod" style="--c:'+M.color+'"><div class="row" style="justify-content:space-between"><h3>'+esc(M.name)+'</h3><span class="mono">'+pct(M)+'%</span></div>'
       +'<div class="tiles" style="margin:6px 0 12px">'+[["Dominados",d+" / "+M.items.length],["Mejor reto",s.best||0]].concat(extra).map(function(t){return '<div class="tile"><div class="l">'+t[0]+'</div><div class="v" style="font-size:19px">'+t[1]+'</div></div>';}).join("")+'</div>'
       +'<details><summary class="muted" style="cursor:pointer;font-weight:600">Ver avance por sección</summary><div class="bars" style="margin-top:12px">'+M.secs.map(function(sec){ var all=M.items.filter(function(it){return it.sec===sec;}), ok=all.filter(function(it){return mastered(M,it);}).length; return '<div class="bar"><span>'+esc(sec)+'</span><div class="track"><div class="fill" style="--c:'+M.color+';width:'+Math.round(ok/all.length*100)+'%"></div></div><span class="mono" style="text-align:right">'+ok+'/'+all.length+'</span></div>'; }).join("")+'</div></details>';
@@ -910,7 +914,7 @@ function adoptRemote(est, fresh){
     ST=blankState(); ST.upd=Date.now(); try{ localStorage.setItem(KEY,JSON.stringify(ST)); }catch(e){}
   } else if(localUpd>Number(est.upd||0)) scheduleSync();
 }
-function summary(){ var r={}; MOD_ORDER.forEach(function(k){ var M=MODS[k]; r[k]={dominados:M.items.filter(function(it){return mastered(M,it);}).length,total:M.items.length}; }); return r; }
+function summary(){ var r={}; MOD_ORDER.forEach(function(k){ var M=MODS[k]; var s=ST.mods[k]; r[k]={dominados:M.items.filter(function(it){return mastered(M,it);}).length,total:M.items.length,retos_jugados:s.played||0,preguntas_reto:(s.rq&&s.rq.tot)||0,aciertos_reto:(s.rq&&s.rq.ok)||0,pct_aciertos_reto:(s.rq&&s.rq.tot)?Math.round(s.rq.ok/s.rq.tot*100):null}; }); return r; }
 function scheduleSync(){ if(!API||!SES) return; clearTimeout(SYNC_T); SYNC_T=setTimeout(pushProgress,3000); }
 function syncBody(){ return {action:"guardar",nombre:SES.nombre,pin:SES.pin,estado:{mods:ST.mods,upd:ST.upd||Date.now()},resumen:summary()}; }
 function pushProgress(){
