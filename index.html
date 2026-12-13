@@ -279,10 +279,10 @@ function box(M,it){ return sm(M).box[it.c]||0; }
 function today(){ var d=new Date(); return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2); }
 function lastDay(M,it){ var s=sm(M); if(!s.last||typeof s.last!=="object") s.last={}; return s.last[it.c]||""; }
 function hitToday(M,it){ return lastDay(M,it)===today(); }
-// Tope diario de dominio por módulo, como fracción de sus productos (p. ej. carta: 10% = 21 platos al día).
+// Tope diario de dominio por módulo, como fracción de sus productos (10%: carta 21 platos, vinos 19, bar 11 al día).
 // "Dominados hoy" = productos con 3 puntos cuyo último punto fue hoy; viaja con el progreso guardado en la hoja.
 // Los puntos 1 y 2 de cada producto no tienen tope; solo el tercero, el que lo deja dominado.
-var DAY_PCT={carta:0.10};
+var DAY_PCT={carta:0.10,vinos:0.10,bar:0.10};
 function dayCap(M){ var f=DAY_PCT[M.key]; return f?Math.max(1,Math.floor(M.items.length*f)):0; }
 function masteredToday(M){ var s=sm(M), t=today(), n=0; if(!s.last||typeof s.last!=="object") return 0; for(var c in s.last) if(s.last[c]===t && (s.box[c]||0)>=3) n++; return n; }
 // Devuelve true si sumó; "hoy" si ese producto ya sumó hoy; "tope" si ya se alcanzó el tope diario del módulo.
@@ -878,7 +878,7 @@ function renderProgress(){
   var h='<div class="card" id="pg-ses"></div><div class="tiles">';
   var tot=0,dom=0; MOD_ORDER.forEach(function(k){ var M=MODS[k]; tot+=M.items.length; dom+=M.items.filter(function(it){return mastered(M,it);}).length; });
   var retos=0,best=0; MOD_ORDER.forEach(function(k){ retos+=ST.mods[k].played||0; best=Math.max(best,ST.mods[k].best||0); });
-  h+=[["Dominio total",totalPct()+"%"],["Dominados",dom+" / "+tot],["Carta dominada hoy",capLine(CARTA)],["Retos jugados",retos],["Mejor reto",best]].map(function(t){return '<div class="tile"><div class="l">'+t[0]+'</div><div class="v">'+t[1]+'</div></div>';}).join("")+'</div>';
+  h+=[["Dominio total",totalPct()+"%"],["Dominados",dom+" / "+tot],["Dominados hoy",MOD_ORDER.map(function(k){ var M=MODS[k]; return M.short+" "+Math.min(masteredToday(M),dayCap(M))+"/"+dayCap(M); }).join(" · ")],["Retos jugados",retos],["Mejor reto",best]].map(function(t){return '<div class="tile"><div class="l">'+t[0]+'</div><div class="v">'+t[1]+'</div></div>';}).join("")+'</div>';
   MOD_ORDER.forEach(function(k){
     var M=MODS[k], s=ST.mods[k], d=M.items.filter(function(it){return mastered(M,it);}).length;
     var extra=[["Aciertos en retos",acc(s.rq)]].concat(k==="carta"?[["Mesa con alergia",acc(s.alq)],["Vende el plato",acc(s.vd)]]:k==="vinos"?[["Maridaje",acc(s.mar)]]:[["Sugerir cóctel",acc(s.sug)]]);
