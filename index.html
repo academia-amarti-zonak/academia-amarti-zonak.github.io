@@ -279,7 +279,12 @@ function box(M,it){ return sm(M).box[it.c]||0; }
 function today(){ var d=new Date(); return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2); }
 function lastDay(M,it){ var s=sm(M); if(!s.last||typeof s.last!=="object") s.last={}; return s.last[it.c]||""; }
 function hitToday(M,it){ return lastDay(M,it)===today(); }
-function hit(M,it){ if(hitToday(M,it)){ save(); return false; } sm(M).box[it.c]=Math.min(3,box(M,it)+1); sm(M).last[it.c]=today(); save(); return true; }
+// Tope diario de puntos de dominio entre los tres módulos. Se cuenta con "last" (un punto = un producto con last de hoy),
+// así que no necesita datos nuevos y viaja con el progreso guardado en la hoja.
+var DAILY_MAX=30;
+function pointsToday(){ var t=today(), n=0; ["carta","vinos","bar"].forEach(function(k){ var l=ST.mods[k]&&ST.mods[k].last; if(l&&typeof l==="object") for(var c in l) if(l[c]===t) n++; }); return n; }
+// Devuelve true si sumó; "hoy" si ese producto ya sumó hoy; "tope" si ya se alcanzó el tope diario.
+function hit(M,it){ if(hitToday(M,it)){ save(); return "hoy"; } if(pointsToday()>=DAILY_MAX){ save(); return "tope"; } sm(M).box[it.c]=Math.min(3,box(M,it)+1); sm(M).last[it.c]=today(); save(); return true; }
 function miss(M,it){ sm(M).box[it.c]=0; save(); }
 function mastered(M,it){ return box(M,it)>=3; }
 function stars(M,it){ var b=box(M,it); return "●".repeat(b)+"○".repeat(3-b); }
@@ -656,6 +661,7 @@ function retoHome(M){
   stopTimer(); var s=sm(M);
   $("main").innerHTML='<div class="card" style="text-align:center;padding:30px 20px"><h2 style="font-size:26px;margin-bottom:8px">Reto de 10 preguntas · '+esc(M.short)+'</h2>'
    +'<p class="muted" style="max-width:46ch;margin:0 auto 18px">'+esc(M.retoIntro)+' Tienes '+TPQ+' segundos por pregunta (40 en las de cómo vender); rápido y en racha da más puntos.</p>'
+   +'<p class="muted" style="max-width:46ch;margin:0 auto 18px">Puntos de dominio hoy: <strong>'+Math.min(pointsToday(),DAILY_MAX)+' / '+DAILY_MAX+'</strong> (entre carta, vinos y bar).</p>'
    +'<div class="row" style="justify-content:center;gap:24px;margin-bottom:20px"><div><div class="big" style="font-size:30px">'+s.best+'</div><div class="muted">Mejor puntaje</div></div><div><div class="big" style="font-size:30px">'+s.played+'</div><div class="muted">Retos jugados</div></div></div>'
    +'<button class="btn btn-p" id="reto-go" style="min-width:200px">Empezar reto</button></div>';
   $("reto-go").onclick=function(){ startReto(M); };
@@ -676,7 +682,7 @@ function answer(o){
   var right=o===q.ok, M=R.M, sq=sm(M); if(!sq.rq||typeof sq.rq!=="object") sq.rq={ok:0,tot:0}; sq.rq.tot++; if(right) sq.rq.ok++;
   document.querySelectorAll("#opts .opt").forEach(function(b){ b.disabled=true; if(b.textContent===q.ok) b.classList.add("ok"); else if(b.textContent===o) b.classList.add("ko"); });
   var fb=$("fb");
-  if(right){ R.ok++; R.streak++; var gain=100+Math.round(Math.max(0,qTime(q)-(Date.now()-q.t0)/1000)*4)+(R.streak>1?(R.streak-1)*20:0); R.pts+=gain; var counted=hit(M,q.it); fb.className="feedback show ok"; fb.innerHTML="<strong>¡Correcto! +"+gain+"</strong> · "+q.why+(counted?"":' <span class="muted">(Este ya sumó dominio hoy; el siguiente punto cuenta desde mañana).</span>'); }
+  if(right){ R.ok++; R.streak++; var gain=100+Math.round(Math.max(0,qTime(q)-(Date.now()-q.t0)/1000)*4)+(R.streak>1?(R.streak-1)*20:0); R.pts+=gain; var counted=hit(M,q.it); fb.className="feedback show ok"; fb.innerHTML="<strong>¡Correcto! +"+gain+"</strong> · "+q.why+(counted===true?"":counted==="tope"?' <span class="muted">(Ya sumaste los '+DAILY_MAX+' puntos de dominio de hoy; sigue practicando, mañana vuelves a sumar).</span>':' <span class="muted">(Este ya sumó dominio hoy; el siguiente punto cuenta desde mañana).</span>'); }
   else { R.streak=0; miss(M,q.it); fb.className="feedback show ko"; fb.innerHTML="<strong>"+(o===null?"Se acabó el tiempo.":"No es esa.")+"</strong> "+q.why; }
   R.log.push({q:q,right:right}); $("next").style.display="inline-block"; $("next").focus(); updateMast();
 }
@@ -869,7 +875,7 @@ function renderProgress(){
   var h='<div class="card" id="pg-ses"></div><div class="tiles">';
   var tot=0,dom=0; MOD_ORDER.forEach(function(k){ var M=MODS[k]; tot+=M.items.length; dom+=M.items.filter(function(it){return mastered(M,it);}).length; });
   var retos=0,best=0; MOD_ORDER.forEach(function(k){ retos+=ST.mods[k].played||0; best=Math.max(best,ST.mods[k].best||0); });
-  h+=[["Dominio total",totalPct()+"%"],["Dominados",dom+" / "+tot],["Retos jugados",retos],["Mejor reto",best]].map(function(t){return '<div class="tile"><div class="l">'+t[0]+'</div><div class="v">'+t[1]+'</div></div>';}).join("")+'</div>';
+  h+=[["Dominio total",totalPct()+"%"],["Dominados",dom+" / "+tot],["Dominio sumado hoy",Math.min(pointsToday(),DAILY_MAX)+" / "+DAILY_MAX],["Retos jugados",retos],["Mejor reto",best]].map(function(t){return '<div class="tile"><div class="l">'+t[0]+'</div><div class="v">'+t[1]+'</div></div>';}).join("")+'</div>';
   MOD_ORDER.forEach(function(k){
     var M=MODS[k], s=ST.mods[k], d=M.items.filter(function(it){return mastered(M,it);}).length;
     var extra=[["Aciertos en retos",acc(s.rq)]].concat(k==="carta"?[["Mesa con alergia",acc(s.alq)],["Vende el plato",acc(s.vd)]]:k==="vinos"?[["Maridaje",acc(s.mar)]]:[["Sugerir cóctel",acc(s.sug)]]);
