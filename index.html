@@ -968,7 +968,7 @@ function adoptRemote(est, fresh){
 }
 function summary(){ var r={}; MOD_ORDER.forEach(function(k){ var M=MODS[k]; var s=ST.mods[k]; r[k]={dominados:M.items.filter(function(it){return mastered(M,it);}).length,total:M.items.length,retos_jugados:s.played||0,preguntas_reto:(s.rq&&s.rq.tot)||0,aciertos_reto:(s.rq&&s.rq.ok)||0,pct_aciertos_reto:(s.rq&&s.rq.tot)?Math.round(s.rq.ok/s.rq.tot*100):null}; }); return r; }
 function scheduleSync(){ if(!API||!SES) return; clearTimeout(SYNC_T); SYNC_T=setTimeout(pushProgress,3000); }
-var APP_VER=2; // súbelo cuando el servidor deba rechazar versiones anteriores
+var APP_VER=3; // súbelo junto con version.json; los teléfonos abiertos se recargan solos
 function syncBody(){ return {action:"guardar",ver:APP_VER,nombre:SES.nombre,pin:SES.pin,estado:{mods:ST.mods,upd:ST.upd||Date.now()},resumen:summary()}; }
 function pushProgress(){
   if(!API||!SES) return;
@@ -985,12 +985,22 @@ function flushSync(){
   clearTimeout(SYNC_T); SYNC_T=null;
   try{ var blob=new Blob([JSON.stringify(syncBody())],{type:"text/plain;charset=utf-8"}); if(!(navigator.sendBeacon&&navigator.sendBeacon(API,blob))) pushProgress(); }catch(e){ pushProgress(); }
 }
-document.addEventListener("visibilitychange", function(){ if(document.visibilityState==="hidden") flushSync(); });
+// Actualización automática: si hay una versión más nueva publicada (version.json), la página se recarga sola.
+function checkUpdate(){
+  fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){ return r.ok?r.json():null; }).then(function(j){
+    var v=Number(j&&j.ver)||0; if(v<=APP_VER) return;
+    try{ if(sessionStorage.getItem("zk_upd")===String(v)) return; sessionStorage.setItem("zk_upd",String(v)); }catch(e){}
+    (function go(){ if(SYNC_T||SYNC_BUSY){ if(SYNC_T) pushProgress(); setTimeout(go,1500); return; } location.replace(location.pathname+"?v="+v+location.hash); })();
+  }).catch(function(){});
+}
+document.addEventListener("visibilitychange", function(){ if(document.visibilityState==="hidden") flushSync(); else checkUpdate(); });
+setInterval(function(){ if(document.visibilityState==="visible"&&(VIEW==="explorar"||VIEW==="progreso")) checkUpdate(); }, 10*60*1000); // no interrumpe retos ni ejercicios
 window.addEventListener("online", function(){ if(SES) scheduleSync(); });
 
 // ================= arranque =================
 loadSession();
 route();
+checkUpdate();
 loadCatalog();
 if(API){
   if(SES){
