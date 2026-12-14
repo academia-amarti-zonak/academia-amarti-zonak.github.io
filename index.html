@@ -968,7 +968,8 @@ function adoptRemote(est, fresh){
 }
 function summary(){ var r={}; MOD_ORDER.forEach(function(k){ var M=MODS[k]; var s=ST.mods[k]; r[k]={dominados:M.items.filter(function(it){return mastered(M,it);}).length,total:M.items.length,retos_jugados:s.played||0,preguntas_reto:(s.rq&&s.rq.tot)||0,aciertos_reto:(s.rq&&s.rq.ok)||0,pct_aciertos_reto:(s.rq&&s.rq.tot)?Math.round(s.rq.ok/s.rq.tot*100):null}; }); return r; }
 function scheduleSync(){ if(!API||!SES) return; clearTimeout(SYNC_T); SYNC_T=setTimeout(pushProgress,3000); }
-function syncBody(){ return {action:"guardar",nombre:SES.nombre,pin:SES.pin,estado:{mods:ST.mods,upd:ST.upd||Date.now()},resumen:summary()}; }
+var APP_VER=2; // súbelo cuando el servidor deba rechazar versiones anteriores
+function syncBody(){ return {action:"guardar",ver:APP_VER,nombre:SES.nombre,pin:SES.pin,estado:{mods:ST.mods,upd:ST.upd||Date.now()},resumen:summary()}; }
 function pushProgress(){
   if(!API||!SES) return;
   if(SYNC_BUSY){ SYNC_AGAIN=true; return; }
