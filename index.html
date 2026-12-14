@@ -974,7 +974,7 @@ function pushProgress(){
   if(SYNC_BUSY){ SYNC_AGAIN=true; return; }
   SYNC_BUSY=true; SYNC_T=null;
   apiPost(syncBody()).then(function(res){
-    if(res&&res.ok) setProgNote("");
+    if(res&&res.ok){ setProgNote(""); if(res.ajustado&&res.estado){ adoptRemote(res.estado,true); refreshView(); } }
     else { setProgNote((res&&res.error)||"No se pudo guardar tu progreso."); if(res&&/PIN|inactivo/.test(res.error||"")){ SES=null; saveSession(); renderSession(); renderMods(); } }
   }).catch(function(){ setProgNote("Sin conexión: tu progreso se guardará cuando vuelvas a tener internet."); SYNC_AGAIN=true; })
   .then(function(){ SYNC_BUSY=false; if(SYNC_AGAIN){ SYNC_AGAIN=false; clearTimeout(SYNC_T); SYNC_T=setTimeout(pushProgress,15000); } });
