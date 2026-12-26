@@ -288,11 +288,15 @@ function masteredToday(M){ var s=sm(M), t=today(), n=0; if(!s.last||typeof s.las
 // Devuelve true si sumó; "hoy" si ese producto ya sumó hoy; "tope" si ya se alcanzó el tope diario del módulo.
 function hit(M,it){ if(hitToday(M,it)){ save(); return "hoy"; } var cap=dayCap(M); if(cap && box(M,it)===2 && masteredToday(M)>=cap){ save(); return "tope"; } sm(M).box[it.c]=Math.min(3,box(M,it)+1); sm(M).last[it.c]=today(); save(); return true; }
 function capLine(M){ var cap=dayCap(M); return cap?Math.min(masteredToday(M),cap)+" / "+cap+" "+M.unit+" ("+Math.round(DAY_PCT[M.key]*100)+"%)":""; }
-function miss(M,it){ sm(M).box[it.c]=0; save(); }
+function miss(M,it){ sm(M).box[it.c]=Math.max(0,box(M,it)-1); save(); } // un error resta 1 punto
 function mastered(M,it){ return box(M,it)>=3; }
 function stars(M,it){ var b=box(M,it); return "●".repeat(b)+"○".repeat(3-b); }
-function weightedPick(M,pool){ var tot=0, ws=pool.map(function(it){ var x=[6,4,2,1][box(M,it)]*(hitToday(M,it)?0.25:1); tot+=x; return x; }); var r=Math.random()*tot; for(var i=0;i<pool.length;i++){ r-=ws[i]; if(r<=0) return pool[i]; } return pool[pool.length-1]; }
+function weightedPick(M,pool){ var tot=0, ws=pool.map(function(it){ var x=[2,4,6,1][box(M,it)]*(hitToday(M,it)?0.25:1); tot+=x; return x; }); var r=Math.random()*tot; for(var i=0;i<pool.length;i++){ r-=ws[i]; if(r<=0) return pool[i]; } return pool[pool.length-1]; }
 function pct(M){ if(!M.items.length) return 0; return Math.round(M.items.filter(function(it){return mastered(M,it);}).length/M.items.length*100); }
+// Avance: todos los puntos (●○○=1, ●●○=2, ●●●=3) sobre el máximo posible.
+function avPts(M){ var n=0; M.items.forEach(function(it){ n+=box(M,it); }); return n; }
+function avance(M){ return M.items.length?Math.round(avPts(M)/(3*M.items.length)*100):0; }
+function avanceTotal(){ var p=0,t=0; MOD_ORDER.forEach(function(k){ var M=MODS[k]; p+=avPts(M); t+=3*M.items.length; }); return t?Math.round(p/t*100):0; }
 function acc(o){ return o&&o.tot?Math.round(o.ok/o.tot*100)+"%":"—"; }
 
 // ================= MÓDULO: CARTA =================
@@ -878,12 +882,12 @@ function renderProgress(){
   var h='<div class="card" id="pg-ses"></div><div class="tiles">';
   var tot=0,dom=0; MOD_ORDER.forEach(function(k){ var M=MODS[k]; tot+=M.items.length; dom+=M.items.filter(function(it){return mastered(M,it);}).length; });
   var retos=0,best=0; MOD_ORDER.forEach(function(k){ retos+=ST.mods[k].played||0; best=Math.max(best,ST.mods[k].best||0); });
-  h+=[["Dominio total",totalPct()+"%"],["Dominados",dom+" / "+tot],["Dominados hoy",MOD_ORDER.map(function(k){ var M=MODS[k]; return M.short+" "+Math.min(masteredToday(M),dayCap(M))+"/"+dayCap(M); }).join(" · ")],["Retos jugados",retos],["Mejor reto",best]].map(function(t){return '<div class="tile"><div class="l">'+t[0]+'</div><div class="v">'+t[1]+'</div></div>';}).join("")+'</div>';
+  h+=[["Dominio total",totalPct()+"%"],["Avance total",avanceTotal()+"%"],["Dominados",dom+" / "+tot],["Dominados hoy",MOD_ORDER.map(function(k){ var M=MODS[k]; return M.short+" "+Math.min(masteredToday(M),dayCap(M))+"/"+dayCap(M); }).join(" · ")],["Retos jugados",retos],["Mejor reto",best]].map(function(t){return '<div class="tile"><div class="l">'+t[0]+'</div><div class="v">'+t[1]+'</div></div>';}).join("")+'</div>';
   MOD_ORDER.forEach(function(k){
     var M=MODS[k], s=ST.mods[k], d=M.items.filter(function(it){return mastered(M,it);}).length;
     var extra=[["Aciertos en retos",acc(s.rq)]].concat(k==="carta"?[["Mesa con alergia",acc(s.alq)],["Vende el plato",acc(s.vd)]]:k==="vinos"?[["Maridaje",acc(s.mar)]]:[["Sugerir cóctel",acc(s.sug)]]);
     h+='<div class="card pmod" style="--c:'+M.color+'"><div class="row" style="justify-content:space-between"><h3>'+esc(M.name)+'</h3><span class="mono">'+pct(M)+'%</span></div>'
-      +'<div class="tiles" style="margin:6px 0 12px">'+[["Dominados",d+" / "+M.items.length],["Mejor reto",s.best||0]].concat(extra).map(function(t){return '<div class="tile"><div class="l">'+t[0]+'</div><div class="v" style="font-size:19px">'+t[1]+'</div></div>';}).join("")+'</div>'
+      +'<div class="tiles" style="margin:6px 0 12px">'+[["Dominados",d+" / "+M.items.length],["Avance",avance(M)+"%"],["Mejor reto",s.best||0]].concat(extra).map(function(t){return '<div class="tile"><div class="l">'+t[0]+'</div><div class="v" style="font-size:19px">'+t[1]+'</div></div>';}).join("")+'</div>'
       +'<details><summary class="muted" style="cursor:pointer;font-weight:600">Ver avance por sección</summary><div class="bars" style="margin-top:12px">'+M.secs.map(function(sec){ var all=M.items.filter(function(it){return it.sec===sec;}), ok=all.filter(function(it){return mastered(M,it);}).length; return '<div class="bar"><span>'+esc(sec)+'</span><div class="track"><div class="fill" style="--c:'+M.color+';width:'+Math.round(ok/all.length*100)+'%"></div></div><span class="mono" style="text-align:right">'+ok+'/'+all.length+'</span></div>'; }).join("")+'</div></details>';
     var weak=M.items.filter(function(it){return s.box[it.c]===0;});
     h+='<div style="margin-top:12px"><div class="muted" style="font-weight:600;margin-bottom:6px">Para repasar</div>'+(weak.length?weak.slice(0,20).map(function(it){return '<span class="chip" style="margin:0 6px 6px 0;text-transform:none;letter-spacing:0;font-size:12px;cursor:pointer" data-m="'+k+'" data-c="'+esc(it.c)+'">'+esc(it.n)+'</span>';}).join("")+(weak.length>20?'<span class="muted">…y '+(weak.length-20)+' más</span>':''):'<span class="muted">Nada fallado todavía.</span>')+'</div></div>';
@@ -968,7 +972,7 @@ function adoptRemote(est, fresh){
 }
 function summary(){ var r={}; MOD_ORDER.forEach(function(k){ var M=MODS[k]; var s=ST.mods[k]; r[k]={dominados:M.items.filter(function(it){return mastered(M,it);}).length,total:M.items.length,retos_jugados:s.played||0,preguntas_reto:(s.rq&&s.rq.tot)||0,aciertos_reto:(s.rq&&s.rq.ok)||0,pct_aciertos_reto:(s.rq&&s.rq.tot)?Math.round(s.rq.ok/s.rq.tot*100):null}; }); return r; }
 function scheduleSync(){ if(!API||!SES) return; clearTimeout(SYNC_T); SYNC_T=setTimeout(pushProgress,3000); }
-var APP_VER=3; // súbelo junto con version.json; los teléfonos abiertos se recargan solos
+var APP_VER=4; // súbelo junto con version.json; los teléfonos abiertos se recargan solos
 function syncBody(){ return {action:"guardar",ver:APP_VER,nombre:SES.nombre,pin:SES.pin,estado:{mods:ST.mods,upd:ST.upd||Date.now()},resumen:summary()}; }
 function pushProgress(){
   if(!API||!SES) return;
